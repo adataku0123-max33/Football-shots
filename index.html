@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>サッカーシュート分析アプリ</title>
+    <!-- Chart.js ライブラリ (円グラフ用) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-main: #F8F9FA;
+            --card-bg: #FFFFFF;
+            --text-main: #212529;
+            --text-muted: #6C757D;
+            --border-color: #DEE2E6;
+            --pitch-bg: #F0F4F1;
+            
+            --color-goal: #FFC107;
+            --color-save: #0D6EFD;
+            --color-block: #FD7E14;
+            --color-miss: #DC3545;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header {
+            background-color: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 10px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+            flex-shrink: 0;
+        }
+
+        .header-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .score-board {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #E9ECEF;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .team-input {
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            width: 110px;
+            text-align: center;
+        }
+
+        .score-num {
+            font-size: 1.3rem;
+            color: var(--text-main);
+            min-width: 45px;
+            text-align: center;
+        }
+
+        .btn-export {
+            background-color: #198754;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-export:hover {
+            background-color: #157347;
+        }
+
+        /* Main Container */
+        .app-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            padding: 16px;
+            gap: 16px;
+        }
+
+        /* Left Column */
+        .left-column {
+            flex: 1.2;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            position: relative;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+            gap: 12px;
+        }
+
+        /* Pitch Map Filter Tabs */
+        .map-tabs {
+            display: flex;
+            width: 100%;
+            max-width: 850px;
+            gap: 6px;
+            background: var(--bg-main);
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .map-tab {
+            flex: 1;
+            padding: 6px 12px;
+            border: none;
+            background: transparent;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 6px;
+            color: var(--text-muted);
+            transition: all 0.2s;
+        }
+
+        .map-tab.active {
+            background: #0D6EFD;
+            color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .pitch-container {
+            width: 100%;
+            max-width: 850px;
+            aspect-ratio: 105 / 68;
+            position: relative;
+            background-color: var(--pitch-bg);
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            cursor: crosshair;
+        }
+
+        .pitch-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .pitch-instructions {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        /* Right Column */
+        .right-column {
+            flex: 1.1;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow-y: auto;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 14px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            border-bottom: 2px solid var(--bg-main);
+            padding-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Team Tabs for Stats */
+        .team-tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 8px;
+            background: var(--bg-main);
+            padding: 3px;
+            border-radius: 6px;
+        }
+
+        .team-tab {
+            flex: 1;
+            padding: 4px 8px;
+            border: none;
+            background: transparent;
+            font-size: 0.8rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            color: var(--text-muted);
+            transition: all 0.2s;
+        }
+
+        .team-tab.active {
+            background: #0D6EFD;
+            color: white;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+
+        .stat-box {
+            background-color: var(--bg-main);
+            padding: 8px;
+            border-radius: 8px;
+        }
+
+        .stat-box.clickable {
+            cursor: pointer;
+            transition: background 0.2s;
+            border: 1px dashed #0D6EFD;
+        }
+
+        .stat-box.clickable:hover {
+            background-color: #E7F1FF;
+        }
+
+        .stat-val {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .stat-lbl {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* Form Controls */
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .form-group.full {
+            grid-column: span 2;
+        }
+
+        label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        input, select {
+            padding: 6px 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.85rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus {
+            border-color: #0D6EFD;
+        }
+
+        .result-selector {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 2px;
+        }
+
+        .result-btn {
+            padding: 6px 0;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--bg-main);
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: bold;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        .result-btn.selected {
+            color: white;
+            border-color: transparent;
+        }
+
+        .result-btn[data-res="goal"].selected { background-color: var(--color-goal); color: #000; }
+        .result-btn[data-res="save"].selected { background-color: var(--color-save); }
+        .result-btn[data-res="block"].selected { background-color: var(--color-block); }
+        .result-btn[data-res="miss"].selected { background-color: var(--color-miss); }
+
+        .location-badge {
+            font-size: 0.75rem;
+            color: #0D6EFD;
+            background: #E7F1FF;
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+
+        .btn-submit {
+            margin-top: 10px;
+            background-color: #0D6EFD;
+            color: white;
+            border: none;
+            padding: 9px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.2s;
+        }
+
+        .btn-submit:hover {
+            background-color: #0b5ed7;
+        }
+
+        /* Timeline / Log */
+        .timeline-container {
+            max-height: 180px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .timeline-item {
+            background: var(--bg-main);
+            border-left: 4px solid var(--border-color);
+            padding: 6px 10px;
+            border-radius: 0 6px 6px 0;
+            font-size: 0.82rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .timeline-item[data-res="goal"] { border-left-color: var(--color-goal); }
+        .timeline-item[data-res="save"] { border-left-color: var(--color-save); }
+        .timeline-item[data-res="block"] { border-left-color: var(--color-block); }
+        .timeline-item[data-res="miss"] { border-left-color: var(--color-miss); }
+
+        .timeline-text {
+            flex: 1;
+        }
+
+        .btn-delete {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.9rem;
+            padding: 0 4px;
+        }
+
+        .btn-delete:hover {
+            color: var(--color-miss);
+        }
+
+        /* Chart Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 10px;
+            width: 320px;
+            max-width: 90%;
+            text-align: center;
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 900px) {
+            body { overflow: auto; }
+            .app-container { flex-direction: column; }
+            .left-column, .right-column { flex: none; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header>
+        <div class="header-title">
+            ⚽ サッカーシュート分析 (Football Analytics)
+        </div>
+        <div class="score-board">
+            <input type="text" id="teamHomeInput" class="team-input" value="チームA" onchange="updateTeamNames()">
+            <span class="score-num" id="scoreDisplay">0 - 0</span>
+            <input type="text" id="teamAwayInput" class="team-input" value="チームB" onchange="updateTeamNames()">
+        </div>
+        <button class="btn-export" onclick="exportCSV()">📥 CSVダウンロード</button>
+    </header>
+
+    <!-- App Main Area -->
+    <div class="app-container">
+        
+        <!-- Left Column: Pitch Visualization -->
+        <div class="left-column">
+            <!-- Map Team Filter Tabs -->
+            <div class="map-tabs">
+                <button class="map-tab active" id="mapTabHome" onclick="switchMapTeam('home')"></button>
+                <button class="map-tab" id="mapTabAway" onclick="switchMapTeam('away')"></button>
+                <button class="map-tab" id="mapTabAll" onclick="switchMapTeam('all')">両チーム表示</button>
+            </div>
+
+            <div class="pitch-container" id="pitchContainer">
+                <svg class="pitch-svg" viewBox="0 0 105 68" id="pitchSvg">
+                    <rect x="0" y="0" width="105" height="68" fill="#F0F4F1" />
+                    <g stroke="rgba(33, 37, 41, 0.4)" stroke-width="0.5" stroke-dasharray="1.5, 1.5">
+                        <line x1="0" y1="12.24" x2="105" y2="12.24" />
+                        <line x1="0" y1="27.54" x2="105" y2="27.54" />
+                        <line x1="0" y1="40.46" x2="105" y2="40.46" />
+                        <line x1="0" y1="55.76" x2="105" y2="55.76" />
+                    </g>
+                    <g stroke="#212529" stroke-width="0.6" fill="none">
+                        <rect x="0" y="0" width="105" height="68" />
+                        <line x1="52.5" y1="0" x2="52.5" y2="68" />
+                        <circle cx="52.5" cy="34" r="9.15" />
+                        <circle cx="52.5" cy="34" r="0.5" fill="#212529" />
+                        <rect x="0" y="13.84" width="16.5" height="40.32" />
+                        <rect x="88.5" y="13.84" width="16.5" height="40.32" />
+                        <rect x="0" y="24.84" width="5.5" height="18.32" />
+                        <rect x="99.5" y="24.84" width="5.5" height="18.32" />
+                        <circle cx="11" cy="34" r="0.4" fill="#212529" />
+                        <circle cx="94" cy="34" r="0.4" fill="#212529" />
+                        <path d="M 16.5 26.71 A 9.15 9.15 0 0 1 16.5 41.29" />
+                        <path d="M 88.5 26.71 A 9.15 9.15 0 0 0 88.5 41.29" />
+                        <path d="M 0 1 A 1 1 0 0 0 1 0" />
+                        <path d="M 0 67 A 1 1 0 0 1 1 68" />
+                        <path d="M 104 0 A 1 1 0 0 0 105 1" />
+                        <path d="M 104 68 A 1 1 0 0 1 105 67" />
+                    </g>
+                    <g id="plotLayer"></g>
+                    <g id="tempMarker"></g>
+                </svg>
+            </div>
+            <div class="pitch-instructions">💡 ピッチ上をクリック/タップしてシュート位置を指定してください</div>
+        </div>
+
+        <!-- Right Column: Panel -->
+        <div class="right-column">
+            
+            <!-- Stats Summary Card -->
+            <div class="card">
+                <div class="card-title">📊 スタッツサマリー</div>
+                <!-- チーム切替タブ -->
+                <div class="team-tabs">
+                    <button class="team-tab active" id="tabHome" onclick="switchStatsTeam('home')"></button>
+                    <button class="team-tab" id="tabAway" onclick="switchStatsTeam('away')"></button>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-val" id="statTotal">0</div>
+                        <div class="stat-lbl">総シュート</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-val" id="statOnTarget">0</div>
+                        <div class="stat-lbl">枠内シュート</div>
+                    </div>
+                    <div class="stat-box clickable" onclick="openChartModal()" title="タップして内訳グラフを表示">
+                        <div class="stat-val" id="statConversion">0.0%</div>
+                        <div class="stat-lbl">決定率 📊</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Panel Card -->
+            <div class="card">
+                <div class="card-title">
+                    📝 シュートイベント記録
+                    <span class="location-badge" id="locBadge">位置未選択</span>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>チーム</label>
+                        <select id="inputTeam"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>前後半 / 時間(分)</label>
+                        <div style="display:flex; gap:4px;">
+                            <select id="inputHalf" style="flex:1.2;">
+                                <option value="first_half">前半</option>
+                                <option value="second_half">後半</option>
+                                <option value="ext_first_half">延長前半</option>
+                                <option value="ext_second_half">延長後半</option>
+                            </select>
+                            <input type="number" id="inputMinute" placeholder="分" min="1" max="150" style="width:60px;">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>パス出し手 (任意)</label>
+                        <input type="text" id="inputPasser" placeholder="例: 佐藤選手">
+                    </div>
+
+                    <div class="form-group">
+                        <label>パスの種類 (任意)</label>
+                        <input type="text" id="inputPassType" placeholder="例: クロス, スルーパス">
+                    </div>
+
+                    <div class="form-group">
+                        <label>シュート打者 (必須)</label>
+                        <input type="text" id="inputShooter" placeholder="例: 森田選手">
+                    </div>
+
+                    <div class="form-group">
+                        <label>プレーの状況</label>
+                        <select id="inputPlaySituation">
+                            <option value="normal">流れの中 (通常)</option>
+                            <option value="PK">PK</option>
+                            <option value="FK">FK (直接/間接)</option>
+                            <option value="CK">CK</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>シュート部位</label>
+                        <select id="inputBodyPart">
+                            <option value="">指定なし</option>
+                            <option value="右足">右足</option>
+                            <option value="左足">左足</option>
+                            <option value="頭">頭 (ヘディング)</option>
+                            <option value="その他">その他</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>シュート種別</label>
+                        <select id="inputShotType">
+                            <option value="">指定なし</option>
+                            <option value="ダイレクト">ダイレクト</option>
+                            <option value="ボレー">ボレー</option>
+                            <option value="ハーフボレー">ハーフボレー</option>
+                            <option value="バイシクル">バイシクル</option>
+                            <option value="コントロール">コントロール</option>
+                            <option value="ミドル">ミドル</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group full">
+                        <label>シュート結果</label>
+                        <div class="result-selector">
+                            <div class="result-btn selected" data-res="goal" onclick="selectResult('goal')">★ ゴール</div>
+                            <div class="result-btn" data-res="save" onclick="selectResult('save')">● セーブ</div>
+                            <div class="result-btn" data-res="block" onclick="selectResult('block')">■ ブロック</div>
+                            <div class="result-btn" data-res="miss" onclick="selectResult('miss')">✕ ミス</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn-submit" onclick="addEvent()">イベントを記録</button>
+            </div>
+
+            <!-- Timeline Log Card -->
+            <div class="card" style="flex:1;">
+                <div class="card-title">⏱️ 試合推移タイムライン</div>
+                <div class="timeline-container" id="timelineContainer">
+                    <div style="color:var(--text-muted); font-size:0.85rem; text-align:center; padding:12px;">
+                        記録されたイベントはここに表示されます
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Chart Modal -->
+    <div class="modal-overlay" id="chartModal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeChartModal()">✕</button>
+            <h3 id="modalTitle" style="font-size:1rem; margin-bottom:12px;">シュート結果内訳</h3>
+            <canvas id="shotChart" width="250" height="250"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Data State
+        let events = [];
+        let selectedLocation = null;
+        let selectedResult = 'goal';
+        let currentStatsTeam = 'home'; // 'home' or 'away'
+        let currentMapTeam = 'home';    // 'home', 'away', or 'all'
+        let myChart = null;
+
+        const pitchSvg = document.getElementById('pitchSvg');
+        const tempMarker = document.getElementById('tempMarker');
+        const plotLayer = document.getElementById('plotLayer');
+        const locBadge = document.getElementById('locBadge');
+
+        const halfOrder = {
+            'first_half': 1,
+            'second_half': 2,
+            'ext_first_half': 3,
+            'ext_second_half': 4
+        };
+
+        const halfPrefixes = {
+            'first_half': '前',
+            'second_half': '後',
+            'ext_first_half': '延前',
+            'ext_second_half': '延後'
+        };
+
+        window.onload = function() {
+            updateTeamNames();
+        };
+
+        function updateTeamNames() {
+            const homeName = document.getElementById('teamHomeInput').value.trim() || 'HOME';
+            const awayName = document.getElementById('teamAwayInput').value.trim() || 'AWAY';
+            const teamSelect = document.getElementById('inputTeam');
+            
+            const currentVal = teamSelect.value;
+            teamSelect.innerHTML = `
+                <option value="home">${homeName}</option>
+                <option value="away">${awayName}</option>
+            `;
+            if (currentVal) teamSelect.value = currentVal;
+            
+            document.getElementById('tabHome').innerText = homeName;
+            document.getElementById('tabAway').innerText = awayName;
+
+            document.getElementById('mapTabHome').innerText = homeName;
+            document.getElementById('mapTabAway').innerText = awayName;
+
+            renderStats();
+            renderTimeline();
+            renderPlots();
+        }
+
+        function switchStatsTeam(team) {
+            currentStatsTeam = team;
+            document.getElementById('tabHome').classList.toggle('active', team === 'home');
+            document.getElementById('tabAway').classList.toggle('active', team === 'away');
+            renderStats();
+        }
+
+        function switchMapTeam(team) {
+            currentMapTeam = team;
+            document.getElementById('mapTabHome').classList.toggle('active', team === 'home');
+            document.getElementById('mapTabAway').classList.toggle('active', team === 'away');
+            document.getElementById('mapTabAll').classList.toggle('active', team === 'all');
+            renderPlots();
+        }
+
+        pitchSvg.addEventListener('click', function(e) {
+            const rect = pitchSvg.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const normX = Math.round(((mouseX / rect.width) * 105) * 10) / 10;
+            const normY = Math.round(((mouseY / rect.height) * 68) * 10) / 10;
+
+            selectedLocation = { x: normX, y: normY };
+            locBadge.innerText = `X: ${normX}, Y: ${normY}`;
+            
+            renderTempMarker();
+        });
+
+        function renderTempMarker() {
+            if (!selectedLocation) return;
+            tempMarker.innerHTML = `
+                <circle cx="${selectedLocation.x}" cy="${selectedLocation.y}" r="1.8" fill="none" stroke="#0D6EFD" stroke-width="0.8" stroke-dasharray="0.8,0.8">
+                    <animate attributeName="r" values="1.2;2.2;1.2" dur="1.5s" repeatCount="indefinite" />
+                </circle>
+                <circle cx="${selectedLocation.x}" cy="${selectedLocation.y}" r="0.6" fill="#0D6EFD"/>
+            `;
+        }
+
+        function selectResult(res) {
+            selectedResult = res;
+            document.querySelectorAll('.result-btn').forEach(btn => {
+                btn.classList.toggle('selected', btn.getAttribute('data-res') === res);
+            });
+        }
+
+        function formatTimeString(half, minute) {
+            const prefix = halfPrefixes[half] || '';
+            return `${prefix}${minute}分`;
+        }
+
+        function addEvent() {
+            if (!selectedLocation) {
+                alert('ピッチ上をクリックしてシュート位置を選択してください。');
+                return;
+            }
+
+            const shooter = document.getElementById('inputShooter').value.trim();
+            if (!shooter) {
+                alert('シュート打者を入力してください。');
+                return;
+            }
+
+            const teamSide = document.getElementById('inputTeam').value;
+            const minute = document.getElementById('inputMinute').value || '0';
+            const half = document.getElementById('inputHalf').value;
+            const passer = document.getElementById('inputPasser').value.trim();
+            const passType = document.getElementById('inputPassType').value.trim();
+            const playSituation = document.getElementById('inputPlaySituation').value;
+            const bodyPart = document.getElementById('inputBodyPart').value;
+            const shotType = document.getElementById('inputShotType').value;
+
+            const newEvent = {
+                id: Date.now().toString(),
+                teamSide: teamSide,
+                minute: parseInt(minute, 10),
+                half: half,
+                passer_player_name: passer,
+                pass_type: passType,
+                shooter_player_name: shooter,
+                play_situation: playSituation,
+                body_part: bodyPart,
+                shot_type: shotType,
+                result: selectedResult,
+                location: { ...selectedLocation }
+            };
+
+            events.push(newEvent);
+
+            // ソート順（前後半 -> 分数）
+            events.sort((a, b) => {
+                if (a.half !== b.half) {
+                    return (halfOrder[a.half] || 99) - (halfOrder[b.half] || 99);
+                }
+                return a.minute - b.minute;
+            });
+
+            selectedLocation = null;
+            tempMarker.innerHTML = '';
+            locBadge.innerText = '位置未選択';
+            document.getElementById('inputPasser').value = '';
+            document.getElementById('inputPassType').value = '';
+
+            updateUI();
+        }
+
+        function deleteEvent(id) {
+            events = events.filter(e => e.id !== id);
+            updateUI();
+        }
+
+        function updateUI() {
+            renderPlots();
+            renderTimeline();
+            renderStats();
+        }
+
+        function renderPlots() {
+            plotLayer.innerHTML = '';
+            
+            // 表示対象チームでフィルタリング
+            const displayEvents = events.filter(e => currentMapTeam === 'all' || e.teamSide === currentMapTeam);
+
+            displayEvents.forEach(e => {
+                const { x, y } = e.location;
+                let shape = '';
+
+                if (e.result === 'goal') {
+                    shape = `<polygon points="${getStarPoints(x, y, 1.8)}" fill="#FFC107" stroke="#212529" stroke-width="0.3" />`;
+                } else if (e.result === 'save') {
+                    shape = `<circle cx="${x}" cy="${y}" r="1.3" fill="#0D6EFD" stroke="#FFFFFF" stroke-width="0.3" />`;
+                } else if (e.result === 'block') {
+                    shape = `<rect x="${x - 1.1}" y="${y - 1.1}" width="2.2" height="2.2" fill="#FD7E14" stroke="#FFFFFF" stroke-width="0.3" />`;
+                } else if (e.result === 'miss') {
+                    shape = `
+                        <line x1="${x - 1}" y1="${y - 1}" x2="${x + 1}" y2="${y + 1}" stroke="#DC3545" stroke-width="0.6" />
+                        <line x1="${x + 1}" y1="${y - 1}" x2="${x - 1}" y2="${y + 1}" stroke="#DC3545" stroke-width="0.6" />
+                    `;
+                }
+
+                plotLayer.innerHTML += `<g style="cursor:pointer;">${shape}</g>`;
+            });
+        }
+
+        function getStarPoints(cx, cy, r) {
+            let pts = [];
+            for (let i = 0; i < 5; i++) {
+                let a1 = (i * 72 - 90) * Math.PI / 180;
+                pts.push(`${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)}`);
+                let a2 = ((i + 0.5) * 72 - 90) * Math.PI / 180;
+                pts.push(`${cx + (r * 0.5) * Math.cos(a2)},${cy + (r * 0.5) * Math.sin(a2)}`);
+            }
+            return pts.join(' ');
+        }
+
+        // タイムライン描画
+        function renderTimeline() {
+            const container = document.getElementById('timelineContainer');
+            if (events.length === 0) {
+                container.innerHTML = `<div style="color:var(--text-muted); font-size:0.85rem; text-align:center; padding:12px;">記録されたイベントはここに表示されます</div>`;
+                return;
+            }
+
+            const resLabels = { goal: 'ゴール', save: 'セーブ', block: 'ブロック', miss: 'ミス' };
+            const homeName = document.getElementById('teamHomeInput').value.trim() || 'HOME';
+            const awayName = document.getElementById('teamAwayInput').value.trim() || 'AWAY';
+
+            container.innerHTML = events.map(e => {
+                const teamName = e.teamSide === 'home' ? homeName : awayName;
+                const timeStr = formatTimeString(e.half, e.minute);
+                let actionDesc = '';
+
+                if (e.play_situation === 'PK') {
+                    const pkResultText = (e.result === 'goal') ? 'ゴール' : 'PK失敗';
+                    actionDesc = `${e.shooter_player_name}選手のPK (${pkResultText})`;
+                } else {
+                    let shotDetails = [];
+                    if (e.play_situation !== 'normal') shotDetails.push(e.play_situation);
+                    if (e.body_part) shotDetails.push(e.body_part);
+                    if (e.shot_type) shotDetails.push(e.shot_type);
+                    
+                    const detailStr = shotDetails.length > 0 ? `(${shotDetails.join(' ')})` : '';
+
+                    if (e.passer_player_name) {
+                        const passTypeStr = e.pass_type ? `の${e.pass_type}` : 'のパス';
+                        actionDesc = `${e.passer_player_name}選手${passTypeStr}から${e.shooter_player_name}選手のシュート${detailStr} (${resLabels[e.result]})`;
+                    } else {
+                        actionDesc = `${e.shooter_player_name}選手のシュート${detailStr} (${resLabels[e.result]})`;
+                    }
+                }
+
+                return `
+                    <div class="timeline-item" data-res="${e.result}">
+                        <div class="timeline-text">
+                            <strong>[${timeStr} - ${teamName}]</strong> ${actionDesc}
+                        </div>
+                        <button class="btn-delete" onclick="deleteEvent('${e.id}')" title="削除">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // スタッツ集計機能
+        function renderStats() {
+            const homeGoals = events.filter(e => e.teamSide === 'home' && e.result === 'goal').length;
+            const awayGoals = events.filter(e => e.teamSide === 'away' && e.result === 'goal').length;
+            document.getElementById('scoreDisplay').innerText = `${homeGoals} - ${awayGoals}`;
+
+            const teamEvents = events.filter(e => e.teamSide === currentStatsTeam);
+            const total = teamEvents.length;
+            const goals = teamEvents.filter(e => e.result === 'goal').length;
+            const saves = teamEvents.filter(e => e.result === 'save').length;
+            const onTarget = goals + saves;
+            const conversion = total > 0 ? ((goals / total) * 100).toFixed(1) : '0.0';
+
+            document.getElementById('statTotal').innerText = total;
+            document.getElementById('statOnTarget').innerText = onTarget;
+            document.getElementById('statConversion').innerText = `${conversion}%`;
+        }
+
+        // 円グラフモーダル処理
+        function openChartModal() {
+            const teamName = currentStatsTeam === 'home' 
+                ? (document.getElementById('teamHomeInput').value.trim() || 'HOME')
+                : (document.getElementById('teamAwayInput').value.trim() || 'AWAY');
+
+            document.getElementById('modalTitle').innerText = `${teamName} - シュート結果内訳`;
+
+            const teamEvents = events.filter(e => e.teamSide === currentStatsTeam);
+            const goals = teamEvents.filter(e => e.result === 'goal').length;
+            const saves = teamEvents.filter(e => e.result === 'save').length;
+            const blocks = teamEvents.filter(e => e.result === 'block').length;
+            const misses = teamEvents.filter(e => e.result === 'miss').length;
+
+            document.getElementById('chartModal').classList.add('active');
+
+            const ctx = document.getElementById('shotChart').getContext('2d');
+            if (myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['ゴール', 'セーブ', 'ブロック', 'ミス'],
+                    datasets: [{
+                        data: [goals, saves, blocks, misses],
+                        backgroundColor: ['#FFC107', '#0D6EFD', '#FD7E14', '#DC3545']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+
+        function closeChartModal() {
+            document.getElementById('chartModal').classList.remove('active');
+        }
+
+        // CSVエクスポート機能
+        function exportCSV() {
+            if (events.length === 0) {
+                alert('出力するデータがありません。');
+                return;
+            }
+
+            const homeName = document.getElementById('teamHomeInput').value.trim() || 'HOME';
+            const awayName = document.getElementById('teamAwayInput').value.trim() || 'AWAY';
+
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // BOM追加で文字化け防止
+            csvContent += "ID,チーム,時期,時間表記,経過時間(分),シュート打者,パス出し手,パス種別,プレー状況,部位,シュート種別,結果,X座標,Y座標\n";
+
+            events.forEach(e => {
+                const teamName = e.teamSide === 'home' ? homeName : awayName;
+                const timeStr = formatTimeString(e.half, e.minute);
+                const row = [
+                    e.id,
+                    `"${teamName}"`,
+                    `"${e.half}"`,
+                    `"${timeStr}"`,
+                    e.minute,
+                    `"${e.shooter_player_name}"`,
+                    `"${e.passer_player_name || ''}"`,
+                    `"${e.pass_type || ''}"`,
+                    `"${e.play_situation}"`,
+                    `"${e.body_part || ''}"`,
+                    `"${e.shot_type || ''}"`,
+                    `"${e.result}"`,
+                    e.location.x,
+                    e.location.y
+                ].join(",");
+                csvContent += row + "\n";
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `shoot_analytics_${Date.now()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
